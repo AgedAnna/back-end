@@ -38,7 +38,6 @@ def init_db():
 
 def row_to_dict(row):
     d = dict(row)
-    # média calculada no retorno para não desnormalizar
     if d["rating_count"] > 0:
         d["rating_avg"] = round(d["rating_sum"] / d["rating_count"], 1)
     else:
@@ -72,6 +71,7 @@ def row_to_dict(row):
         400: {"description": "Entrada inválida"}
     }
 })
+
 def cadastrar_anime():
     data = request.get_json(silent=True) or {}
     title = (data.get("title") or "").strip()
@@ -84,7 +84,6 @@ def cadastrar_anime():
     release_date = data.get("release_date")
     cover_url = (data.get("cover_url") or "").strip()
 
-    # validações simples
     if release_date:
         try:
             datetime.strptime(release_date, "%Y-%m-%d")
@@ -107,11 +106,21 @@ def cadastrar_anime():
 @swag_from({
     "tags": ["Animes"],
     "summary": "Buscar anime por ID",
+    "parameters": [
+        {
+            "name": "anime_id",
+            "in": "path",
+            "required": True,
+            "type": "integer",
+            "description": "ID do anime"
+        }
+    ],
     "responses": {
         200: {"description": "OK"},
         404: {"description": "Não encontrado"}
     }
 })
+
 def buscar_anime(anime_id: int):
     conn = get_conn()
     cur = conn.cursor()
@@ -134,6 +143,7 @@ def buscar_anime(anime_id: int):
     ],
     "responses": {200: {"description": "OK"}}
 })
+
 def buscar_animes():
     q = (request.args.get("q") or "").strip()
     status = (request.args.get("status") or "").strip()
@@ -166,8 +176,21 @@ def buscar_animes():
 @swag_from({
     "tags": ["Animes"],
     "summary": "Deletar anime",
-    "responses": {200: {"description": "OK"}, 404: {"description": "Não encontrado"}}
+    "parameters": [
+        {
+            "name": "anime_id",
+            "in": "path",
+            "required": True,
+            "type": "integer",
+            "description": "ID do anime"
+        }
+    ],
+    "responses": {
+        200: {"description": "OK"},
+        404: {"description": "Não encontrado"}
+    }
 })
+
 def deletar_anime(anime_id: int):
     conn = get_conn()
     cur = conn.cursor()
@@ -183,23 +206,37 @@ def deletar_anime(anime_id: int):
 @swag_from({
     "tags": ["Animes"],
     "summary": "Atualizar anime",
-    "parameters": [{
-        "in": "body",
-        "name": "body",
-        "schema": {
-            "type": "object",
-            "properties": {
-                "title": {"type": "string"},
-                "genre": {"type": "string"},
-                "episodes": {"type": "integer"},
-                "status": {"type": "string", "enum": ["Assistindo","Completo","Dropado","Planejo Assistir"]},
-                "release_date": {"type": "string"},
-                "cover_url": {"type": "string"}
+    "parameters": [
+        {
+            "name": "anime_id",
+            "in": "path",
+            "required": True,
+            "type": "integer",
+            "description": "ID do anime"
+        },
+        {
+            "in": "body",
+            "name": "body",
+            "schema": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "genre": {"type": "string"},
+                    "episodes": {"type": "integer"},
+                    "status": {"type": "string", "enum": ["Assistindo","Completo","Dropado","Planejo Assistir"]},
+                    "release_date": {"type": "string"},
+                    "cover_url": {"type": "string"}
+                }
             }
         }
-    }],
-    "responses": {200: {"description": "OK"}, 404: {"description": "Não encontrado"}}
+    ],
+    "responses": {
+        200: {"description": "OK"},
+        400: {"description": "Entrada inválida"},
+        404: {"description": "Não encontrado"}
+    }
 })
+
 def atualizar_anime(anime_id: int):
     data = request.get_json(silent=True) or {}
     fields, params = [], []
@@ -230,21 +267,31 @@ def atualizar_anime(anime_id: int):
 @swag_from({
     "tags": ["Animes"],
     "summary": "Avaliar anime (1..5 estrelas)",
-    "parameters": [{
-        "in": "body",
-        "name": "body",
-        "schema": {
-            "type": "object",
-            "required": ["stars"],
-            "properties": {"stars": {"type": "integer", "minimum": 1, "maximum": 5}}
+    "parameters": [
+        {
+            "name": "anime_id",
+            "in": "path",
+            "required": True,
+            "type": "integer",
+            "description": "ID do anime"
+        },
+        {
+            "in": "body",
+            "name": "body",
+            "schema": {
+                "type": "object",
+                "required": ["stars"],
+                "properties": {"stars": {"type": "integer", "minimum": 1, "maximum": 5}}
+            }
         }
-    }],
+    ],
     "responses": {
         200: {"description": "OK"},
         400: {"description": "Inválido"},
         404: {"description": "Não encontrado"}
     }
 })
+
 def avaliar_anime(anime_id: int):
     data = request.get_json(silent=True) or {}
     stars = data.get("stars")
@@ -257,7 +304,10 @@ def avaliar_anime(anime_id: int):
 
     conn = get_conn()
     cur = conn.cursor()
-    cur.execute("UPDATE animes SET rating_sum = rating_sum + ?, rating_count = rating_count + 1 WHERE id = ?", (stars, anime_id))
+    cur.execute(
+        "UPDATE animes SET rating_sum = rating_sum + ?, rating_count = rating_count + 1 WHERE id = ?",
+        (stars, anime_id)
+    )
     conn.commit()
     if cur.rowcount == 0:
         conn.close()
@@ -267,8 +317,8 @@ def avaliar_anime(anime_id: int):
     row = cur.fetchone()
     conn.close()
     return jsonify(row_to_dict(row))
-    
+
 if __name__ == "__main__":
-    # Flask 3.x: não existe mais before_first_request; inicializamos aqui
+    # Flask 3.x: inicializamos aqui
     init_db()
     app.run(debug=True)
